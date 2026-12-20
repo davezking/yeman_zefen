@@ -665,3 +665,36 @@ A refused request is `429` with `{"error":{"code":"rate_limited",...}}` and `Ret
 **App:** a 429 on `POST /v1/sessions` holds the whole sync queue for the server's `Retry-After` (30 s when there is none), even for a forced pass, and a wake-up resumes it when the hold ends (`session_sync.dart`). A player with more than 20 queued sessions drains them 20 at once, then one a minute.
 
 **Checks to do once deployed:** sync 15 queued sessions on a test build (all succeed); post 100 sessions in a loop with a script and see 429s after the 20th with a sensible `Retry-After`. The `namespace_id`s (`1001`, `1002`) are arbitrary: change them if the account already uses them.
+
+## Code review
+
+Every PR into `main` gets a required review from Claude Opus (`claude-opus-5-5`), whichever model wrote the code.
+Two workflows use the official `anthropics/claude-code-action@v1`:
+
+- `.github/workflows/claude-review.yml` (check name **Opus review**): runs on each non-draft PR push, posts one
+  comment with **Blocking** and **Suggestion** findings ending in `VERDICT: APPROVE` or `VERDICT: CHANGES_REQUESTED`,
+  and fails unless the verdict is APPROVE. A new push cancels the review still running.
+- `.github/workflows/claude.yml`: mention `@claude` in an issue, PR comment or review to have Claude answer or push
+  changes.
+
+### One-time setup
+
+1. Install the Claude GitHub App on this repository: https://github.com/apps/claude (choose "Only select
+   repositories" and pick `yeman_zefen`).
+2. Create a token from your Claude subscription: run `claude setup-token` in a terminal and copy what it prints.
+3. Add it as a repository secret: Settings > Secrets and variables > Actions > New repository secret, name
+   `CLAUDE_CODE_OAUTH_TOKEN`. (An `ANTHROPIC_API_KEY` secret works too if you swap the action input to
+   `anthropic_api_key`.) Never commit the token.
+4. Protect `main` (Settings > Rules > Rulesets, or Settings > Branches): require a pull request, require the
+   status checks **Opus review** and the CI jobs (`api (typecheck + test)`, `admin (typecheck + test + build)`,
+   `app (analyze + test)`, `ingest (pytest)`, `workflows (actionlint)`), and block force pushes and deletions.
+   A check only appears in the picker after it has run once.
+5. Optional auto-merge: Settings > General > Pull Requests > "Allow auto-merge". Then "Enable auto-merge" on a PR
+   merges it once every required check, including Opus review, passes.
+
+Reviews run on your Claude plan's usage limits, so many or large PRs can use up a usage window.
+
+### False positives
+
+Reply on the PR explaining why the finding is wrong, then re-run the **Opus review** job. Don't add a bypass
+label or skip condition: that would make the review optional.
